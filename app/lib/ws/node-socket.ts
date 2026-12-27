@@ -6,7 +6,7 @@ export type NodeSocketDeps = {
   pushPendingEvents: (ws: WebSocket, nodeId: string) => Promise<void>;
   handleAck: (ws: WebSocket, nodeId: string, eventIds: unknown) => Promise<void>;
   addConnection: (nodeId: string, ws: WebSocket) => void;
-  removeConnection: (nodeId: string) => void;
+  removeConnection: (nodeId: string, ws: WebSocket) => void;
   authTimeoutMs: number;
   /** How often to ping an authenticated node; a node that misses one ping is terminated. */
   pingIntervalMs: number;
@@ -110,12 +110,12 @@ export function createNodeSocketHandler(deps: NodeSocketDeps): (ws: WebSocket) =
     ws.on('close', () => {
       clearTimeout(authTimeout);
       stopPinging();
-      if (nodeId) deps.removeConnection(nodeId);
+      if (nodeId) deps.removeConnection(nodeId, ws);
     });
 
     ws.on('error', (err: Error) => {
       console.error('[ws] WebSocket error for node %s: %s', nodeId, err.message);
-      if (nodeId) deps.removeConnection(nodeId);
+      if (nodeId) deps.removeConnection(nodeId, ws);
     });
   };
 }

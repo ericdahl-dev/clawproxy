@@ -5,10 +5,10 @@ import postgres from 'postgres';
 import { WebSocketServer, type WebSocket } from 'ws';
 
 import { applyCommittedMigrations } from './app/lib/db/migrations';
+import { pushPendingEvents } from './app/lib/events/push-pending';
 import { markNodeSeen } from './app/lib/nodes/mark-seen';
 import { addConnection, removeConnection } from './app/lib/ws/connection-manager';
 import { createNodeSocketHandler } from './app/lib/ws/node-socket';
-import type { WsEventPayload } from './app/lib/ws/protocol';
 
 type AckResultRow = { id: string };
 
@@ -16,7 +16,6 @@ const dev = process.env.NODE_ENV !== 'production';
 const hostname = process.env.HOSTNAME ?? '0.0.0.0';
 const port = parseInt(process.env.PORT ?? '3000', 10);
 
-const DEFAULT_LEASE_DURATION_SECONDS = 60;
 const AUTH_TIMEOUT_MS = 10_000;
 const PING_INTERVAL_MS = 30_000;
 const SEEN_THROTTLE_MS = 60_000;
@@ -69,46 +68,6 @@ async function authenticateToken(token: string): Promise<{ id: string } | null> 
   return { id: node.id };
 }
 
-const DEFAULT_MAX_RETRY_ATTEMPTS = 5;
-
-async function pushPendingEventsForNode(ws: WebSocket, nodeId: string): Promise<void> {
-  const rows = await db<WsEventPayload[]>`
-    WITH candidates AS (
-      SELECT e.id
-      FROM events e
-      WHERE e.node_id = ${nodeId}
-        AND e.expires_at > now()
-        AND e.attempt_count < ${DEFAULT_MAX_RETRY_ATTEMPTS}
-        AND (
-          e.status = 'pending'
-          OR (e.status = 'leased' AND e.lease_expires_at <= now())
-        )
-      ORDER BY e.received_at ASC
-    )
-    UPDATE events e
-    SET
-      status = 'leased',
-      lease_expires_at = now() + (${DEFAULT_LEASE_DURATION_SECONDS} * interval '1 second'),
-      attempt_count = e.attempt_count + 1,
-      updated_at = now()
-    FROM candidates c
-    WHERE e.id = c.id
-    RETURNING
-      e.id,
-      e.route_id AS "routeId",
-      (SELECT r.slug FROM routes r WHERE r.id = e.route_id) AS "routeSlug",
-      e.headers_json AS headers,
-      e.body_text AS body,
-      e.content_type AS "contentType",
-      e.received_at::text AS "receivedAt",
-      e.lease_expires_at::text AS "leaseExpiresAt",
-      e.attempt_count AS "attemptCount"
-  `;
-  for (const event of rows) {
-    ws.send(JSON.stringify({ type: 'event', ...event }));
-  }
-}
-
 async function handleAck(ws: WebSocket, nodeId: string, eventIds: unknown): Promise<void> {
   let validated: string[];
   try {
@@ -136,7 +95,7 @@ async function handleAck(ws: WebSocket, nodeId: string, eventIds: unknown): Prom
 const handleNodeWebSocket = createNodeSocketHandler({
   authenticateToken,
   markSeen: (nodeId) => markNodeSeen(db, nodeId),
-  pushPendingEvents: pushPendingEventsForNode,
+  pushPendingEvents: (ws, nodeId) => pushPendingEvents(db, ws, nodeId),
   handleAck,
   addConnection,
   removeConnection,
