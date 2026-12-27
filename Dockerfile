@@ -1,4 +1,4 @@
-FROM node:22-alpine AS base
+FROM node:26-alpine AS base
 
 # ---- deps stage: install production + dev dependencies ----
 FROM base AS deps
@@ -7,7 +7,8 @@ WORKDIR /app
 
 COPY package.json yarn.lock .yarnrc.yml ./
 COPY .yarn/releases ./.yarn/releases
-RUN corepack enable && yarn install --immutable
+# Node 25+ images ship neither Corepack nor Yarn, so run the vendored release (yarnPath).
+RUN node .yarn/releases/yarn-*.cjs install --immutable
 
 # ---- builder stage: build the Next.js application ----
 FROM base AS builder
@@ -26,7 +27,7 @@ RUN test -n "$DATABASE_URL" || \
 
 ENV NEXT_TELEMETRY_DISABLED=1
 
-RUN yarn build
+RUN npm run build
 
 # ---- runner stage: minimal production image ----
 FROM base AS runner

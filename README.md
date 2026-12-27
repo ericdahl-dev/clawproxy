@@ -101,10 +101,9 @@ Ciphertext is stored as `v1:<iv_base64>:<authtag_base64>:<ciphertext_base64>`. E
 
 ### Local development
 
-Enable Corepack once (ships with Node 22) so the pinned Yarn version from `packageManager` is used:
+The pinned Yarn release is in the repo (`yarnPath` in `.yarnrc.yml`), so any installed `yarn` runs it. If you have none, run `npm install -g yarn` first.
 
 ```bash
-corepack enable
 yarn install
 yarn dev
 ```
