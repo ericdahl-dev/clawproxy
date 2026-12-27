@@ -25,8 +25,9 @@ export function addConnection(nodeId: string, ws: WebSocket): void {
   connections().set(nodeId, ws);
 }
 
-export function removeConnection(nodeId: string): void {
-  connections().delete(nodeId);
+/** Forgets `ws`, unless the node has reconnected and a newer socket took its place. */
+export function removeConnection(nodeId: string, ws: WebSocket): void {
+  if (connections().get(nodeId) === ws) connections().delete(nodeId);
 }
 
 export function isConnected(nodeId: string): boolean {

@@ -177,7 +177,7 @@ describe('createNodeSocketHandler', () => {
     ws.emit('close');
     await vi.advanceTimersByTimeAsync(PING_MS * 3);
 
-    expect(deps.removeConnection).toHaveBeenCalledWith('node-1');
+    expect(deps.removeConnection).toHaveBeenCalledWith('node-1', ws);
     expect(ws.ping).not.toHaveBeenCalled();
     expect(ws.terminate).not.toHaveBeenCalled();
   });

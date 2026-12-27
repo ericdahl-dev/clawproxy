@@ -30,7 +30,7 @@ describe('connection-manager', () => {
     );
     const ws = mockWs();
     addConnection('node-1', ws);
-    removeConnection('node-1');
+    removeConnection('node-1', ws);
     expect(isConnected('node-1')).toBe(false);
   });
 
@@ -104,5 +104,19 @@ describe('connection-manager', () => {
 
     expect(firstSend).not.toHaveBeenCalled();
     expect(secondSend).toHaveBeenCalledOnce();
+  });
+
+  test('a replaced connection closing late leaves the new one in place', async () => {
+    const { addConnection, removeConnection, isConnected } = await import(
+      '@/app/lib/ws/connection-manager'
+    );
+    const oldWs = mockWs();
+    const newWs = mockWs();
+    addConnection('node-1', oldWs);
+    addConnection('node-1', newWs);
+
+    removeConnection('node-1', oldWs);
+
+    expect(isConnected('node-1')).toBe(true);
   });
 });
